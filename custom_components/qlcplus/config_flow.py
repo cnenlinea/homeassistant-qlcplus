@@ -114,15 +114,11 @@ class QLCPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         config_entry: ConfigEntry,
     ) -> "QLCPlusOptionsFlowHandler":
         """Create the options flow."""
-        return QLCPlusOptionsFlowHandler(config_entry)
+        return QLCPlusOptionsFlowHandler()
 
 
 class QLCPlusOptionsFlowHandler(OptionsFlow):
     """Handle QLC+ options."""
-
-    def __init__(self, config_entry) -> None:
-        """Initialize the options flow."""
-        self.config_entry = config_entry
 
     async def async_step_init(self, user_input: dict | None = None) -> ConfigFlowResult:
         """Manage the options step."""
