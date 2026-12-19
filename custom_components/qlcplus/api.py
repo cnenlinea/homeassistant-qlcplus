@@ -4,6 +4,8 @@ import asyncio
 import base64
 
 import websockets
+from aiohttp import ClientSession
+from bs4 import BeautifulSoup
 
 from .const import DEFAULT_PORT, DEFAULT_TIMEOUT, LOGGER
 
@@ -34,21 +36,20 @@ class QLCPlusAPI:
         self._password = password
         self._ws = None
         self._timeout = timeout
+        self._auth_header = {}
+        
+        if username and password:
+            token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("utf-8")
+            self._auth_header = {
+                "Authorization": f"Basic {token}"
+            }
+    
 
     async def connect(self) -> None:
         """Establish a WebSocket connection to the QLC+ server."""
         url = f"ws://{self._host}:{self._port}/qlcplusWS"
-        headers = {}
-
-        if self._username and self._password:
-            credentials = f"{self._username}:{self._password}"
-            encoded_credentials = base64.b64encode(credentials.encode("utf-8")).decode(
-                "utf-8"
-            )
-            headers["Authorization"] = f"Basic {encoded_credentials}"
-
         try:
-            self._ws = await websockets.connect(url, additional_headers=headers)
+            self._ws = await websockets.connect(url, additional_headers=self._auth_header)
             LOGGER.debug("Connected to QLC+ at %s", url)
         except websockets.exceptions.InvalidStatus as exc:
             if exc.response.status_code == 401:
@@ -213,3 +214,42 @@ class QLCPlusAPI:
             if not is_retry:
                 return await self.set_passthrough(value, is_retry=True)
             raise
+
+    async def set_output(
+        self, value: str, is_retry: bool = False
+    ) -> None:
+        """Set the value of passthrough"""
+        if not self._ws:
+            await self.connect()
+
+        command = f"QLC+IO|OUTPUT|{value}"
+        try:
+            await self._ws.send(command)
+        except websockets.exceptions.ConnectionClosed:
+            self._ws = None
+            if not is_retry:
+                return await self.set_output(value, is_retry=True)
+            raise
+
+    async def get_config(self):
+        url = f"http://{self._host}:{self._port}/config"
+        async with ClientSession() as session:
+            response = await session.get(url, headers=self._auth_header)
+            response_text = await response.text()
+            config = BeautifulSoup(response_text, 'html.parser')
+            passthrough_chk = config.find(attrs={"onchange": "ioChanged('PASSTHROUGH', 0, this.checked);"})
+            passthrough_enabled = passthrough_chk.get("checked", False)
+
+            select_1 = config.find(attrs={"onchange": "ioChanged('OUTPUT', 0, this.value);"})
+            select_2 = config.find(attrs={"onchange": "ioChanged('OUTPUT', 1, this.value);"})
+            option_1 = select_1.find('option', selected=True)
+            option_2 = select_2.find('option', selected=True)
+
+            option_1_value = option_1.get("value", "None| -1") if option_1 else "None| -1"
+            option_2_value = option_2.get("value", "None| -1") if option_2 else "None| -1"
+
+            return {
+                "passthroug_enabled": passthrough_enabled,
+                "output_1": option_1_value,
+                "output_2": option_2_value
+            }

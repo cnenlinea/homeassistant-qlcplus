@@ -8,6 +8,8 @@
   "codeowners": [],
   "dependencies": [],
   "requirements": [
+    "aiohttp",
+    "beautifulsoup4",
     "websockets"
   ]
 }

@@ -25,14 +25,16 @@ class QLCPlusDataUpdateCoordinator(DataUpdateCoordinator):
         """Fetch data from QLC+."""
         try:
             widgets = await self.api.get_list_of_widgets()
-            data = {}
+            data = {"widgets": {}}
             for widget_id, widget_name in widgets.items():
                 widget_status = await self.api.get_widget_status(widget_id)
-                data[widget_id] = {
+                data["widgets"][widget_id] = {
                     "id": widget_id,
                     "name": widget_name,
                     "status": widget_status,
                 }
+            # config = await self.api.get_config()
+            # data = data | config
         except QLCPlusAuthError as exc:
             raise UpdateFailed("Authentication error") from exc
         except QLCPlusConnectionError as exc:
